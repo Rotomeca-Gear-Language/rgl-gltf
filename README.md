@@ -1,5 +1,14 @@
 # glTF pour RGL
 
+[![tests](https://github.com/Rotomeca-Gear-Language/rgl-gltf/actions/workflows/ci.yml/badge.svg)](https://github.com/Rotomeca-Gear-Language/rgl-gltf/actions/workflows/ci.yml)
+[![docs](https://github.com/Rotomeca-Gear-Language/rgl-gltf/actions/workflows/docs.yml/badge.svg)](https://rotomeca-gear-language.github.io/rgl-gltf/)
+[![version](https://img.shields.io/github/v/tag/Rotomeca-Gear-Language/rgl-gltf?label=version)](https://github.com/Rotomeca-Gear-Language/rgl-gltf/tags)
+[![licence MIT](https://img.shields.io/github/license/Rotomeca-Gear-Language/rgl-gltf)](LICENSE)
+[![glTF 2.0](https://img.shields.io/badge/glTF-2.0-blue)](https://www.khronos.org/gltf/)
+[![cgltf 1.15](https://img.shields.io/badge/cgltf-1.15-blue)](https://github.com/jkuhlmann/cgltf)
+[![meshoptimizer 1.3](https://img.shields.io/badge/meshoptimizer-1.3-blue)](https://github.com/zeux/meshoptimizer)
+[![testé sous Linux](https://img.shields.io/badge/testé-Linux-lightgrey)](#essais)
+
 Lire du glTF 2.0 (`.gltf`, `.glb`) avec [cgltf](https://github.com/jkuhlmann/cgltf) et optimiser les maillages avec [meshoptimizer](https://github.com/zeux/meshoptimizer).
 
 Versions embarquées : cgltf 1.15 (`cgltf.h`, SHA-256 `efb169de…d9e9`) et meshoptimizer 1.3 (tag `v1.3`, archive SHA-256 `ca4f47d4…a145`). Licences MIT dans `third_party/`.
