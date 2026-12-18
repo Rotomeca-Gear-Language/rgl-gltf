@@ -1,0 +1,335 @@
+forge: gears
+description: "L'API RGL de glTF 2.0 : lire un fichier, extraire maillages, matériaux, squelettes et animations"
+
+import Native;
+
+/// Un fichier glTF ou GLB chargé.
+ingot Doc: uint;
+
+/// Un tampon de nombres que ce paquet possède : flottants, entiers 32 bits ou octets.
+/// Un élément a `bufStride` composantes ; la composante `c` de l'élément `i` se lit à `i * stride + c`.
+ingot Buf: uint;
+
+/// Où trouver un attribut de sommet (`attribute`).
+const int POSITION: 1;
+/// Trois composantes : la normale du sommet.
+const int NORMAL: 2;
+/// Quatre composantes : x y z et le signe de la bitangente (w).
+const int TANGENT: 3;
+/// Deux composantes : la coordonnée de texture (le numéro de jeu se passe à `attribute`).
+const int TEXCOORD: 4;
+/// Quatre composantes : rouge, vert, bleu, alpha (le numéro de jeu se passe à `attribute`).
+const int COLOR: 5;
+/// Quatre indices d'os par sommet.
+const int JOINTS: 6;
+/// Quatre poids d'os par sommet.
+const int WEIGHTS: 7;
+
+/// Emplacements de texture d'un matériau.
+const int SLOT_BASE_COLOR: 0;
+/// Occlusion, rugosité et métal dans une seule texture (ORM).
+const int SLOT_METAL_ROUGH: 1;
+/// Emplacement de la texture de normales.
+const int SLOT_NORMAL: 2;
+/// Emplacement de la texture d'occlusion.
+const int SLOT_OCCLUSION: 3;
+/// Emplacement de la texture émissive.
+const int SLOT_EMISSIVE: 4;
+
+/// Les propriétés qu'une animation modifie.
+enum AnimPath {
+    /// La position d'un nœud.
+    Translation,
+    /// La rotation d'un nœud (quaternion).
+    Rotation,
+    /// L'échelle d'un nœud.
+    Scale,
+    /// Les poids de morphing d'un maillage.
+    Weights
+}
+
+/// Comment passer d'un instant clé au suivant.
+enum Interpolation {
+    /// Interpolation linéaire entre deux instants clés.
+    Linear,
+    /// Garde la valeur de l'instant clé jusqu'au suivant.
+    Step,
+    /// Trois valeurs par instant : tangente d'entrée, valeur, tangente de sortie.
+    CubicSpline
+}
+
+/// Le mode de transparence d'un matériau.
+enum AlphaMode {
+    /// Le matériau est opaque.
+    Opaque,
+    /// Découpe selon `alphaCutoff`.
+    Mask,
+    /// Le matériau est mélangé avec ce qu'il y a derrière.
+    Blend
+}
+
+/// Le dernier message d'erreur de ce paquet.
+gear error(): string => Native.gltf_error();
+
+/// Charge un `.gltf` ou un `.glb` avec ses tampons, le vérifie et décompresse `EXT_meshopt_compression`. Rend `null` en cas d'échec (voir `error()`).
+gear load(string path): Doc? {
+    uint handle: Native.gltf_load(path);
+    if (handle eq 0) {
+        return null;
+    }
+    return Doc(handle);
+}
+
+/// Libère un document.
+gear free(Doc doc): void {
+    Native.gltf_free(doc°);
+}
+
+/// Le nombre de maillages du fichier.
+gear meshCount(Doc doc): int => Native.gltf_count(doc°, 0);
+/// Le nombre de matériaux du fichier.
+gear materialCount(Doc doc): int => Native.gltf_count(doc°, 1);
+/// Le nombre de textures du fichier.
+gear textureCount(Doc doc): int => Native.gltf_count(doc°, 2);
+/// Le nombre d'images du fichier.
+gear imageCount(Doc doc): int => Native.gltf_count(doc°, 3);
+/// Le nombre de nœuds du fichier.
+gear nodeCount(Doc doc): int => Native.gltf_count(doc°, 4);
+/// Le nombre de peaux (squelettes) du fichier.
+gear skinCount(Doc doc): int => Native.gltf_count(doc°, 5);
+/// Le nombre d'animations du fichier.
+gear animationCount(Doc doc): int => Native.gltf_count(doc°, 6);
+
+/// Le nom d'un maillage, ou une chaîne vide.
+gear meshName(Doc doc, int mesh): string => Native.gltf_name(doc°, 0, mesh);
+/// Le nom d'un matériau, ou une chaîne vide.
+gear materialName(Doc doc, int material): string => Native.gltf_name(doc°, 1, material);
+/// Le nom d'un nœud, ou une chaîne vide.
+gear nodeName(Doc doc, int node): string => Native.gltf_name(doc°, 4, node);
+/// Le nom d'une peau, ou une chaîne vide.
+gear skinName(Doc doc, int skin): string => Native.gltf_name(doc°, 5, skin);
+/// Le nom d'une animation, ou une chaîne vide.
+gear animationName(Doc doc, int animation): string => Native.gltf_name(doc°, 6, animation);
+
+/// Le nombre de nœuds racines de la scène par défaut.
+gear rootCount(Doc doc): int => Native.gltf_root_count(doc°);
+/// L'indice du nœud racine numéro `index`, ou -1.
+gear root(Doc doc, int index): int => Native.gltf_root(doc°, index);
+
+/// Crée un tampon de flottants.
+gear newFloats(int stride, int count): Buf? => _wrap(Native.gltf_buf_new(0, stride, count));
+/// Crée un tampon d'entiers 32 bits non signés.
+gear newUints(int stride, int count): Buf? => _wrap(Native.gltf_buf_new(1, stride, count));
+
+/// Crée un tampon d'octets.
+gear newBytes(int count): Buf? => _wrap(Native.gltf_buf_new(2, 1, count));
+
+/// Transforme une poignée native en tampon ; `null` si elle vaut 0.
+gear _wrap(uint handle): Buf? {
+    if (handle eq 0) {
+        return null;
+    }
+    return Buf(handle);
+}
+
+/// Libère un tampon.
+gear freeBuf(Buf buf): void {
+    Native.gltf_buf_free(buf°);
+}
+
+/// Le nombre d'éléments d'un tampon.
+gear bufCount(Buf buf): int => Native.gltf_buf_count(buf°);
+/// Le nombre de composantes par élément.
+gear bufStride(Buf buf): int => Native.gltf_buf_stride(buf°);
+/// Lit un flottant d'un tampon à l'indice `index` (0 hors limites ou si le tampon n'est pas de flottants).
+gear getFloat(Buf buf, int index): double => Native.gltf_buf_float(buf°, index);
+/// Lit un entier d'un tampon d'entiers ou d'octets à l'indice `index` (0 hors limites).
+gear getUint(Buf buf, int index): uint => Native.gltf_buf_uint(buf°, index);
+/// Écrit un flottant dans un tampon de flottants.
+gear setFloat(Buf buf, int index, double value): void {
+    Native.gltf_buf_set_float(buf°, index, value);
+}
+/// Écrit un entier dans un tampon d'entiers ou d'octets.
+gear setUint(Buf buf, int index, uint value): void {
+    Native.gltf_buf_set_uint(buf°, index, value);
+}
+
+/// Le nombre de primitives (appels de dessin) d'un maillage.
+gear primitiveCount(Doc doc, int mesh): int => Native.gltf_primitive_count(doc°, mesh);
+/// Le mode glTF d'une primitive : 0 points, 1 lignes, 4 triangles… Après conversion des indices, seuls points, lignes et triangles restent à dessiner.
+gear primitiveMode(Doc doc, int mesh, int prim): int => Native.gltf_prim_mode(doc°, mesh, prim);
+/// L'indice du matériau d'une primitive, ou -1.
+gear primitiveMaterial(Doc doc, int mesh, int prim): int => Native.gltf_prim_material(doc°, mesh, prim);
+/// Un attribut de sommet (`POSITION`, `NORMAL`…), `set` étant le numéro de jeu pour les coordonnées de texture et les couleurs. Rend `null` si la primitive n'en a pas.
+gear attribute(Doc doc, int mesh, int prim, int attribute, int set): Buf? => _wrap(Native.gltf_prim_attribute(doc°, mesh, prim, attribute, set));
+/// Les indices d'une primitive ; générés (0, 1, 2…) si elle n'est pas indexée. Bandes et éventails sont convertis en listes.
+gear indices(Doc doc, int mesh, int prim): Buf? => _wrap(Native.gltf_prim_indices(doc°, mesh, prim));
+
+/// Le nombre de cibles de morphing d'une primitive (0 si elle n'en a pas).
+gear targetCount(Doc doc, int mesh, int prim): int => Native.gltf_prim_target_count(doc°, mesh, prim);
+/// Les déplacements d'une cible : `attribute` vaut 1 (position), 2 (normale) ou 3 (tangente), 3 composantes. Rend `null` si absent.
+gear targetAttribute(Doc doc, int mesh, int prim, int target, int attribute): Buf? => _wrap(Native.gltf_prim_target_attribute(doc°, mesh, prim, target, attribute));
+/// Les poids de morphing par défaut d'un maillage, ou `null` (tous nuls).
+gear meshWeights(Doc doc, int mesh): Buf? => _wrap(Native.gltf_mesh_weights(doc°, mesh));
+/// Le nom d'une cible de morphing d'un maillage ; vide si elle n'en a pas.
+gear targetName(Doc doc, int mesh, int target): string => Native.gltf_mesh_target_name(doc°, mesh, target);
+
+/// Une composante (0 à 3 : rouge, vert, bleu, alpha) de la couleur de base d'un matériau.
+gear baseColor(Doc doc, int material, int component): double => Native.gltf_mat_base_color(doc°, material, component);
+/// Le facteur métallique d'un matériau.
+gear metallic(Doc doc, int material): double => Native.gltf_mat_metallic(doc°, material);
+/// Le facteur de rugosité d'un matériau.
+gear roughness(Doc doc, int material): double => Native.gltf_mat_roughness(doc°, material);
+/// Une composante (0 à 2) de la couleur émissive d'un matériau.
+gear emissive(Doc doc, int material, int component): double => Native.gltf_mat_emissive(doc°, material, component);
+/// Le seuil de découpe d'un matériau en mode `Mask`.
+gear alphaCutoff(Doc doc, int material): double => Native.gltf_mat_alpha_cutoff(doc°, material);
+/// Vrai si le matériau se dessine des deux côtés des faces.
+gear doubleSided(Doc doc, int material): bool => Native.gltf_mat_double_sided(doc°, material) eq 1;
+/// Vrai si le matériau demande de ne pas être éclairé (`KHR_materials_unlit`).
+gear unlit(Doc doc, int material): bool => Native.gltf_mat_unlit(doc°, material) eq 1;
+
+/// Le mode de transparence d'un matériau.
+gear alphaMode(Doc doc, int material): AlphaMode => match (Native.gltf_mat_alpha_mode(doc°, material)) {
+    case 1 |> AlphaMode.Mask;
+    case 2 |> AlphaMode.Blend;
+    default |> AlphaMode.Opaque;
+};
+
+/// L'indice de la texture d'un emplacement (`SLOT_*`), ou -1.
+gear textureOf(Doc doc, int material, int slot): int => Native.gltf_mat_texture(doc°, material, slot);
+/// Le jeu de coordonnées de texture utilisé par un emplacement.
+gear texcoordOf(Doc doc, int material, int slot): int => Native.gltf_mat_texcoord(doc°, material, slot);
+/// L'indice de l'image d'une texture, ou -1.
+gear textureImage(Doc doc, int texture): int => Native.gltf_texture_image(doc°, texture);
+/// Le chemin relatif d'une image ; vide si elle est enfermée dans le fichier.
+gear imageUri(Doc doc, int image): string => Native.gltf_image_uri(doc°, image);
+/// Le type MIME d'une image (`image/png`, `image/jpeg`…), ou une chaîne vide.
+gear imageMime(Doc doc, int image): string => Native.gltf_image_mime(doc°, image);
+/// Les octets d'une image enfermée dans le fichier (`bufferView`), ou `null`. Lire avec `getUint`.
+gear imageBytes(Doc doc, int image): Buf? => _wrap(Native.gltf_image_bytes(doc°, image));
+
+/// L'indice du parent d'un nœud, ou -1 pour une racine.
+gear nodeParent(Doc doc, int node): int => Native.gltf_node_parent(doc°, node);
+/// Le nombre d'enfants d'un nœud.
+gear nodeChildCount(Doc doc, int node): int => Native.gltf_node_child_count(doc°, node);
+/// L'indice de l'enfant numéro `index` d'un nœud, ou -1.
+gear nodeChild(Doc doc, int node, int index): int => Native.gltf_node_child(doc°, node, index);
+/// L'indice du maillage d'un nœud, ou -1.
+gear nodeMesh(Doc doc, int node): int => Native.gltf_node_mesh(doc°, node);
+/// Les poids de morphing d'un nœud (ils remplacent ceux du maillage), ou `null`.
+gear nodeWeights(Doc doc, int node): Buf? => _wrap(Native.gltf_node_weights(doc°, node));
+/// L'indice du squelette d'un nœud, ou -1.
+gear nodeSkin(Doc doc, int node): int => Native.gltf_node_skin(doc°, node);
+/// Un coefficient (0 à 15, rangés par colonnes) de la matrice locale d'un nœud.
+gear nodeMatrix(Doc doc, int node, int index): double => Native.gltf_node_matrix(doc°, node, index);
+/// Une composante (0 à 2) de la position locale d'un nœud.
+gear nodeTranslation(Doc doc, int node, int component): double => Native.gltf_node_translation(doc°, node, component);
+/// Un composant du quaternion (x y z w, de 0 à 3).
+gear nodeRotation(Doc doc, int node, int component): double => Native.gltf_node_rotation(doc°, node, component);
+/// Une composante (0 à 2) de l'échelle locale d'un nœud.
+gear nodeScale(Doc doc, int node, int component): double => Native.gltf_node_scale(doc°, node, component);
+
+/// Le nombre d'os d'une peau.
+gear jointCount(Doc doc, int skin): int => Native.gltf_skin_joint_count(doc°, skin);
+/// L'indice du nœud qui sert d'os numéro `index` ; c'est cet ordre que les `JOINTS` des sommets désignent.
+gear joint(Doc doc, int skin, int index): int => Native.gltf_skin_joint(doc°, skin, index);
+/// Les matrices inverses de la pose de base : 16 flottants par os.
+gear inverseBind(Doc doc, int skin): Buf? => _wrap(Native.gltf_skin_inverse_bind(doc°, skin));
+
+/// La durée d'une animation, en secondes.
+gear animationDuration(Doc doc, int animation): double => Native.gltf_anim_duration(doc°, animation);
+/// Le nombre de canaux d'une animation.
+gear channelCount(Doc doc, int animation): int => Native.gltf_anim_channel_count(doc°, animation);
+/// L'indice du nœud animé par un canal, ou -1.
+gear channelNode(Doc doc, int animation, int channel): int => Native.gltf_anim_channel_node(doc°, animation, channel);
+
+/// La propriété qu'un canal modifie.
+gear channelPath(Doc doc, int animation, int channel): AnimPath => match (Native.gltf_anim_channel_path(doc°, animation, channel)) {
+    case 1 |> AnimPath.Rotation;
+    case 2 |> AnimPath.Scale;
+    case 3 |> AnimPath.Weights;
+    default |> AnimPath.Translation;
+};
+
+/// Le mode d'interpolation d'un canal.
+gear channelInterpolation(Doc doc, int animation, int channel): Interpolation => match (Native.gltf_anim_channel_interpolation(doc°, animation, channel)) {
+    case 1 |> Interpolation.Step;
+    case 2 |> Interpolation.CubicSpline;
+    default |> Interpolation.Linear;
+};
+
+/// Les instants clés d'un canal, en secondes.
+gear channelTimes(Doc doc, int animation, int channel): Buf? => _wrap(Native.gltf_anim_channel_times(doc°, animation, channel));
+/// Les valeurs d'un canal : 3 composantes (position, échelle), 4 (rotation) ou autant que de cibles de morphing.
+gear channelValues(Doc doc, int animation, int channel): Buf? => _wrap(Native.gltf_anim_channel_values(doc°, animation, channel));
+
+/// Réordonne les triangles pour le cache de sommets du processeur graphique. Rend un nouveau tampon d'indices.
+gear optimizeVertexCache(Buf indices, int vertexCount): Buf? => _wrap(Native.gltf_opt_vertex_cache(indices°, vertexCount));
+
+/// Réduit le nombre de triangles pour un niveau de détail : garde environ `targetIndexCount` indices sans dépasser l'erreur `targetError` (relative à la taille du maillage, 0.01 = 1 %). `positions` a 3 composantes. Rend un nouveau tampon d'indices.
+gear simplify(Buf indices, Buf positions, int targetIndexCount, double targetError): Buf? => _wrap(Native.gltf_opt_simplify(indices°, positions°, targetIndexCount, targetError));
+
+/// L'erreur relative atteinte par le dernier `simplify`.
+gear simplifyError(): double => Native.gltf_opt_last_error();
+
+/// Le nombre de scènes du fichier. `root` et `rootCount` lisent la scène par défaut.
+gear sceneCount(Doc doc): int => Native.gltf_scene_count(doc°);
+/// L'indice de la scène par défaut, ou -1.
+gear defaultScene(Doc doc): int => Native.gltf_scene_default(doc°);
+/// Le nom d'une scène, ou une chaîne vide.
+gear sceneName(Doc doc, int scene): string => Native.gltf_scene_name(doc°, scene);
+/// Le nombre de nœuds racines d'une scène.
+gear sceneRootCount(Doc doc, int scene): int => Native.gltf_scene_root_count(doc°, scene);
+/// L'indice du nœud racine numéro `index` d'une scène, ou -1.
+gear sceneRoot(Doc doc, int scene, int index): int => Native.gltf_scene_root(doc°, scene, index);
+/// L'indice du nœud racine du squelette d'une peau, ou -1.
+gear skinSkeleton(Doc doc, int skin): int => Native.gltf_skin_skeleton(doc°, skin);
+
+/// Le nombre de caméras du fichier.
+gear cameraCount(Doc doc): int => Native.gltf_camera_count(doc°);
+/// Le nom d'une caméra, ou une chaîne vide.
+gear cameraName(Doc doc, int camera): string => Native.gltf_camera_name(doc°, camera);
+/// 0 pour une perspective, 1 pour une orthographique, -1 si inconnue.
+gear cameraType(Doc doc, int camera): int => Native.gltf_camera_type(doc°, camera);
+/// Un réglage de caméra : 0 champ vertical (radians), 1 ratio (0 si libre), 2 plan proche, 3 plan lointain (0 = infini), 4 demi-largeur et 5 demi-hauteur (orthographique).
+gear cameraValue(Doc doc, int camera, int field): double => Native.gltf_camera_value(doc°, camera, field);
+/// L'indice de la caméra portée par un nœud, ou -1.
+gear nodeCamera(Doc doc, int node): int => Native.gltf_node_camera(doc°, node);
+
+/// Le nombre de lumières (`KHR_lights_punctual`).
+gear lightCount(Doc doc): int => Native.gltf_light_count(doc°);
+/// Le nom d'une lumière, ou une chaîne vide.
+gear lightName(Doc doc, int light): string => Native.gltf_light_name(doc°, light);
+/// 0 directionnelle, 1 ponctuelle, 2 projecteur, -1 inconnue.
+gear lightType(Doc doc, int light): int => Native.gltf_light_type(doc°, light);
+/// Une composante (0 à 2) de la couleur d'une lumière.
+gear lightColor(Doc doc, int light, int component): double => Native.gltf_light_color(doc°, light, component);
+/// 0 intensité, 1 portée (0 = infinie), 2 angle intérieur et 3 angle extérieur du cône.
+gear lightValue(Doc doc, int light, int field): double => Native.gltf_light_value(doc°, light, field);
+/// L'indice de la lumière portée par un nœud, ou -1.
+gear nodeLight(Doc doc, int node): int => Native.gltf_node_light(doc°, node);
+
+/// Le nombre d'échantillonneurs de textures du fichier.
+gear samplerCount(Doc doc): int => Native.gltf_sampler_count(doc°);
+/// L'indice de l'échantillonneur d'une texture, ou -1.
+gear textureSampler(Doc doc, int texture): int => Native.gltf_texture_sampler(doc°, texture);
+/// 0 filtre d'agrandissement, 1 filtre de réduction, 2 enveloppe S, 3 enveloppe T. Valeurs OpenGL brutes (9728 nearest, 9729 linear, 10497 repeat, 33071 clamp, 33648 miroir), 0 si non précisé.
+gear samplerValue(Doc doc, int sampler, int field): int => Native.gltf_sampler_value(doc°, sampler, field);
+/// L'image alternative d'une texture : `kind` 0 pour `KHR_texture_basisu`, 1 pour `EXT_texture_webp` ; -1 si aucune.
+gear textureAltImage(Doc doc, int texture, int kind): int => Native.gltf_texture_alt_image(doc°, texture, kind);
+
+/// L'échelle de la texture de normales d'un matériau (1 par défaut).
+gear normalScale(Doc doc, int material): double => Native.gltf_mat_normal_scale(doc°, material);
+/// La force de la texture d'occlusion d'un matériau (1 par défaut).
+gear occlusionStrength(Doc doc, int material): double => Native.gltf_mat_occlusion_strength(doc°, material);
+/// L'indice de la texture d'un emplacement d'extension : 5 clearcoat, 6 clearcoat roughness, 7 clearcoat normale, 8 transmission, 9 specular, 10 specular color, 11 sheen color, 12 sheen roughness, 13 thickness, 14 iridescence, 15 épaisseur d'iridescence, 16 anisotropie. -1 si aucune.
+gear extTexture(Doc doc, int material, int slot): int => Native.gltf_mat_ext_texture(doc°, material, slot);
+/// Le jeu de coordonnées de texture d'un emplacement d'extension (voir `extTexture`).
+gear extTexcoord(Doc doc, int material, int slot): int => Native.gltf_mat_ext_texcoord(doc°, material, slot);
+/// `KHR_texture_transform` d'un emplacement (0 à 16) : 0-1 décalage, 2 rotation, 3-4 échelle, 5 jeu de coordonnées forcé (-1 si aucun). Identité sans transformation.
+gear texTransform(Doc doc, int material, int slot, int field): double => Native.gltf_mat_tex_transform(doc°, material, slot, field);
+/// Vrai si le matériau porte l'extension : 0 emissive_strength, 1 ior, 2 clearcoat, 3 transmission, 4 specular, 5 sheen, 6 volume, 7 iridescence, 8 anisotropy, 9 dispersion.
+gear hasExt(Doc doc, int material, int ext): bool => Native.gltf_mat_has_ext(doc°, material, ext) eq 1;
+/// Une valeur d'extension (défauts de la spec sans l'extension) : 0 emissive_strength, 1 ior, 2 clearcoat, 3 clearcoat roughness, 4 transmission, 5 specular, 6-8 specular color, 9-11 sheen color, 12 sheen roughness, 13 thickness, 14 distance d'atténuation (0 = infinie), 15-17 couleur d'atténuation, 18 iridescence, 19 ior d'iridescence, 20-21 épaisseur min et max, 22 force et 23 rotation d'anisotropie, 24 dispersion.
+gear matParam(Doc doc, int material, int param): double => Native.gltf_mat_param(doc°, material, param);

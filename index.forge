@@ -1,0 +1,6 @@
+forge: index
+description: "glTF 2.0 pour RGL : chargement, matériaux, squelettes, animations, optimisation des maillages"
+
+import Gltf;
+
+export {...Gltf};

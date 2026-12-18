@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>glTF pour RGL – API</title>
+<style>
+:root{--bg:#fff;--fg:#1c2128;--muted:#59636e;--card:#f6f8fa;--line:#d1d9e0;--accent:#0969da}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#9198a1;--card:#151b23;--line:#3d444d;--accent:#4493f8}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+header{padding:20px 16px 8px;max-width:960px;margin:0 auto}
+h1{margin:0 0 4px;font-size:1.6rem}
+header p{margin:0;color:var(--muted)}
+nav,main{max-width:960px;margin:0 auto;padding:0 16px}
+nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:12px;padding-bottom:12px;position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line)}
+nav button{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:6px;padding:4px 12px;cursor:pointer;font:inherit}
+nav button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+nav input{flex:1;min-width:160px;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:6px;padding:5px 10px;font:inherit}
+article{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:12px 0}
+article:target{outline:2px solid var(--accent)}
+h2{margin:0;font-size:1.05rem;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+h2 a{color:inherit;text-decoration:none}
+.kind{font-size:.75rem;color:var(--muted);border:1px solid var(--line);border-radius:10px;padding:0 8px}
+pre{margin:8px 0;padding:8px 10px;background:var(--bg);border:1px solid var(--line);border-radius:6px;overflow-x:auto;font-size:.85rem}
+p{margin:6px 0}
+dl{margin:8px 0 0}dt{font-weight:600;font-size:.85rem;color:var(--muted);margin-top:6px}dd{margin:0}
+ul.members{list-style:none;margin:8px 0 0;padding:0;border-top:1px solid var(--line)}
+ul.members li{padding:6px 0;border-bottom:1px solid var(--line)}
+ul.members li:last-child{border-bottom:0}
+ul.members code{font-weight:600}
+.muted{color:var(--muted)}
+.empty,.error{text-align:center;padding:32px 0;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <h1>glTF pour RGL</h1>
+  <p>Référence de l'API, générée par <code>rgl doc build</code> à partir des commentaires <code>///</code>. <a href="api.json">api.json</a> · <a href="api.xml">api.xml</a></p>
+</header>
+<nav aria-label="Modules">
+  <span id="tabs" role="group"></span>
+  <input id="q" type="search" placeholder="Chercher un nom…" aria-label="Chercher un nom">
+</nav>
+<main id="out"><p class="empty">Chargement…</p></main>
+<script>
+(function () {
+  'use strict';
+  var HIDDEN_MODULES = ['docs'];
+  var out = document.getElementById('out');
+  var tabs = document.getElementById('tabs');
+  var query = document.getElementById('q');
+  var modules = [];
+  var current = null;
+
+  function el(tag, props, children) {
+    var node = document.createElement(tag);
+    Object.keys(props || {}).forEach(function (k) {
+      if (k === 'text') node.textContent = props[k]; else node.setAttribute(k, props[k]);
+    });
+    (children || []).forEach(function (c) { if (c) node.appendChild(c); });
+    return node;
+  }
+
+  // Les balises de doc inconnues (params, returns…) s'affichent telles quelles, toujours en texte.
+  function docBlock(doc) {
+    var box = document.createDocumentFragment();
+    if (!doc) return box;
+    if (doc.summary) box.appendChild(el('p', { text: doc.summary }));
+    var rest = Object.keys(doc).filter(function (k) { return k !== 'summary'; });
+    if (rest.length) {
+      var dl = el('dl');
+      rest.forEach(function (k) {
+        var v = doc[k];
+        dl.appendChild(el('dt', { text: k }));
+        dl.appendChild(el('dd', { text: typeof v === 'string' ? v : JSON.stringify(v) }));
+      });
+      box.appendChild(dl);
+    }
+    return box;
+  }
+
+  function card(entry, members) {
+    var anchor = el('a', { href: '#' + encodeURIComponent(entry.id), text: entry.name });
+    var art = el('article', { id: entry.id }, [
+      el('h2', {}, [anchor, el('span', { class: 'kind', text: entry.kind })]),
+      el('pre', {}, [el('code', { text: entry.signature || entry.name })])
+    ]);
+    art.appendChild(docBlock(entry.doc));
+    if (members && members.length) {
+      var ul = el('ul', { class: 'members' });
+      members.forEach(function (m) {
+        var li = el('li', { id: m.id }, [
+          el('code', { text: m.name }),
+          el('span', { class: 'muted', text: ' ' + m.kind })
+        ]);
+        if (m.signature && m.signature !== m.name) li.appendChild(el('pre', {}, [el('code', { text: m.signature })]));
+        li.appendChild(docBlock(m.doc));
+        ul.appendChild(li);
+      });
+      art.appendChild(ul);
+    }
+    return art;
+  }
+
+  function render() {
+    var term = query.value.trim().toLowerCase();
+    var entries = current.entries.filter(function (e) { return e.public !== false; });
+    var tops = entries.filter(function (e) { return !e.container; });
+    var children = {};
+    entries.forEach(function (e) {
+      if (e.container) (children[e.container] = children[e.container] || []).push(e);
+    });
+    out.textContent = '';
+    var shown = 0;
+    tops.forEach(function (e) {
+      var members = children[e.name] || [];
+      var hit = !term || e.name.toLowerCase().indexOf(term) >= 0
+        || members.some(function (m) { return m.name.toLowerCase().indexOf(term) >= 0; });
+      if (!hit) return;
+      out.appendChild(card(e, members));
+      shown++;
+    });
+    if (!shown) out.appendChild(el('p', { class: 'empty', text: 'Aucun résultat.' }));
+    if (location.hash.length > 1) {
+      var target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+      if (target) target.scrollIntoView();
+    }
+  }
+
+  function select(mod) {
+    current = mod;
+    Array.prototype.forEach.call(tabs.children, function (b) {
+      b.setAttribute('aria-pressed', String(b.textContent === mod.name));
+    });
+    render();
+  }
+
+  fetch('api.json').then(function (r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }).then(function (api) {
+    modules = api.modules.filter(function (m) { return HIDDEN_MODULES.indexOf(m.name) < 0; });
+    modules.sort(function (a, b) { return (a.name === 'Gltf' ? -1 : 0) - (b.name === 'Gltf' ? -1 : 0); });
+    modules.forEach(function (m) {
+      var b = el('button', { type: 'button', text: m.name, 'aria-pressed': 'false' });
+      b.addEventListener('click', function () { select(m); });
+      tabs.appendChild(b);
+      tabs.appendChild(document.createTextNode(' '));
+    });
+    query.addEventListener('input', render);
+    var wanted = location.hash.indexOf(':') > 0 ? decodeURIComponent(location.hash.slice(1)).split(':')[0] : 'Gltf';
+    select(modules.filter(function (m) { return m.name === wanted; })[0] || modules[0]);
+  }).catch(function (e) {
+    out.textContent = '';
+    out.appendChild(el('p', { class: 'error', text: 'Impossible de charger api.json (' + e.message + ').' }));
+  });
+}());
+</script>
+</body>
+</html>

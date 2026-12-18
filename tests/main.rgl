@@ -1,0 +1,199 @@
+// Essai de bout en bout du paquet Gltf côté RGL. Le code de sortie dit quel contrôle a échoué (0 = tout passe).
+import Gltf;
+
+gear flag(bool b): int {
+    if (b) { return 1; }
+    return 0;
+}
+
+// Nombre de nœuds (à partir de `n`) qui portent une lumière.
+gear lightNodes(Gltf.Doc doc, int n): int {
+    if (n >= Gltf.nodeCount(doc)) { return 0; }
+    return flag(Gltf.nodeLight(doc, n) >= 0) + lightNodes(doc, n + 1);
+}
+
+gear cameraNodes(Gltf.Doc doc, int n): int {
+    if (n >= Gltf.nodeCount(doc)) { return 0; }
+    return flag(Gltf.nodeCamera(doc, n) >= 0) + cameraNodes(doc, n + 1);
+}
+
+// Vrai si une transformation de texture de rotation non nulle existe parmi les matériaux (à partir de `m`).
+gear rotated(Gltf.Doc doc, int m): int {
+    if (m >= Gltf.materialCount(doc)) { return 0; }
+    return flag(Gltf.texTransform(doc, m, 0, 2) > 0.29) + rotated(doc, m + 1);
+}
+
+gear morph(): uint {
+    var doc: Gltf.load("samples/khronos/MorphPrimitivesTest.gltf");
+    if (doc eq null) { return 10; }
+    if (not (Gltf.primitiveMode(doc, 0, 0) eq 4)) { return 11; }
+    if (not (Gltf.targetCount(doc, 0, 0) eq 1)) { return 12; }
+    var disp: Gltf.targetAttribute(doc, 0, 0, 0, Gltf.POSITION);
+    if (disp eq null) { return 13; }
+    if (not (Gltf.bufStride(disp) eq 3)) { return 14; }
+    var w: Gltf.meshWeights(doc, 0);
+    if (w eq null) { return 15; }
+    if (not (Gltf.bufCount(w) eq 1)) { return 16; }
+    if (not (Gltf.getFloat(w, 0) eq 0.5)) { return 17; }
+    var none: Gltf.targetAttribute(doc, 0, 0, 0, Gltf.TANGENT);
+    if (not (none eq null)) { return 18; }
+    if (not (Gltf.targetCount(doc, 0, 1) eq 1)) { return 19; }
+    Gltf.free(doc);
+    return 0;
+}
+
+gear modes(): uint {
+    var doc: Gltf.load("samples/modes.gltf");
+    if (doc eq null) { return 20; }
+    // 0 bande de triangles : 0 1 2 2 1 3 2 3 4
+    var strip: Gltf.indices(doc, 0, 0);
+    if (strip eq null) { return 21; }
+    if (not (Gltf.bufCount(strip) eq 9)) { return 22; }
+    if (not (Gltf.getUint(strip, 3) eq 2)) { return 23; }
+    if (not (Gltf.getUint(strip, 4) eq 1)) { return 24; }
+    if (not (Gltf.getUint(strip, 5) eq 3)) { return 25; }
+    // 1 éventail : 0 1 2 0 2 3 0 3 4
+    var fan: Gltf.indices(doc, 0, 1);
+    if (fan eq null) { return 26; }
+    if (not (Gltf.bufCount(fan) eq 9)) { return 27; }
+    if (not (Gltf.getUint(fan, 6) eq 0)) { return 28; }
+    if (not (Gltf.getUint(fan, 8) eq 4)) { return 29; }
+    // 2 boucle de lignes : 10 indices, le dernier segment revient à 0
+    var loop: Gltf.indices(doc, 0, 2);
+    if (loop eq null) { return 30; }
+    if (not (Gltf.bufCount(loop) eq 10)) { return 31; }
+    if (not (Gltf.getUint(loop, 9) eq 0)) { return 32; }
+    if (not (Gltf.primitiveMode(doc, 0, 0) eq 5)) { return 33; }
+    if (not (Gltf.primitiveMode(doc, 0, 1) eq 6)) { return 34; }
+    if (not (Gltf.primitiveMode(doc, 0, 4) eq 0)) { return 35; }
+    Gltf.free(doc);
+    return 0;
+}
+
+gear scenes(): uint {
+    var doc: Gltf.load("samples/khronos/SimpleSkin.gltf");
+    if (doc eq null) { return 40; }
+    if (not (Gltf.sceneCount(doc) eq 1)) { return 41; }
+    if (not (Gltf.defaultScene(doc) eq 0)) { return 42; }
+    if (not (Gltf.sceneRootCount(doc, 0) eq Gltf.rootCount(doc))) { return 43; }
+    if (not (Gltf.sceneRoot(doc, 0, 0) eq Gltf.root(doc, 0))) { return 44; }
+    if (not (Gltf.skinSkeleton(doc, 0) eq -1)) { return 45; }
+    var ibm: Gltf.inverseBind(doc, 0);
+    if (ibm eq null) { return 46; }
+    Gltf.free(doc);
+    return 0;
+}
+
+gear cameras(): uint {
+    var doc: Gltf.load("samples/khronos/Cameras.gltf");
+    if (doc eq null) { return 50; }
+    if (not (Gltf.cameraCount(doc) eq 2)) { return 51; }
+    if (not (Gltf.cameraType(doc, 0) eq 0)) { return 52; }
+    if (not (Gltf.cameraType(doc, 1) eq 1)) { return 53; }
+    if (Gltf.cameraValue(doc, 0, 0) < 0.69) { return 54; }
+    if (Gltf.cameraValue(doc, 0, 0) > 0.71) { return 55; }
+    if (not (Gltf.cameraValue(doc, 0, 1) eq 1.0)) { return 56; }
+    if (not (Gltf.cameraValue(doc, 1, 4) eq 1.0)) { return 57; }
+    if (not (Gltf.cameraValue(doc, 1, 5) eq 1.0)) { return 58; }
+    if (cameraNodes(doc, 0) < 1) { return 59; }
+    Gltf.free(doc);
+    return 0;
+}
+
+gear textures(): uint {
+    var doc: Gltf.load("samples/khronos/TextureTransformTest.gltf");
+    if (doc eq null) { return 60; }
+    if (rotated(doc, 0) < 1) { return 61; }
+    Gltf.free(doc);
+    return 0;
+}
+
+gear lamp(): uint {
+    var doc: Gltf.load("samples/khronos/LightsPunctualLamp.glb");
+    if (doc eq null) { return 70; }
+    if (not (Gltf.lightCount(doc) eq 5)) { return 71; }
+    if (not (Gltf.lightType(doc, 0) eq 1)) { return 72; }
+    if (not (Gltf.lightValue(doc, 0, 0) eq 15.0)) { return 73; }
+    if (lightNodes(doc, 0) < 1) { return 74; }
+    if (not (Gltf.hasExt(doc, 2, 3))) { return 75; }
+    if (Gltf.matParam(doc, 2, 4) <= 0.0) { return 76; }
+    if (Gltf.hasExt(doc, 2, 2)) { return 77; }
+    if (not (Gltf.matParam(doc, 2, 1) eq 1.5)) { return 78; }
+    if (not (Gltf.imageCount(doc) eq 7)) { return 79; }
+    var octets: Gltf.imageBytes(doc, 0);
+    if (octets eq null) { return 80; }
+    if (not (Gltf.bufCount(octets) eq 505404)) { return 81; }
+    if (not (Gltf.getUint(octets, 0) eq 255)) { return 82; }
+    if (not (Gltf.imageMime(doc, 0) eq "image/jpeg")) { return 83; }
+    if (not (Gltf.samplerCount(doc) eq 1)) { return 84; }
+    Gltf.free(doc);
+    return 0;
+}
+
+gear extras(): uint {
+    var doc: Gltf.load("samples/extras.gltf");
+    if (doc eq null) { return 90; }
+    // poids : le nœud remplace ceux du maillage
+    var nw: Gltf.nodeWeights(doc, 0);
+    if (nw eq null) { return 91; }
+    if (not (Gltf.getFloat(nw, 0) eq 0.25)) { return 92; }
+    var mw: Gltf.meshWeights(doc, 0);
+    if (mw eq null) { return 93; }
+    if (not (Gltf.getFloat(mw, 0) eq 0.75)) { return 94; }
+    if (not (Gltf.targetName(doc, 0, 0) eq "souriant")) { return 95; }
+    if (not (Gltf.targetName(doc, 0, 5) eq "")) { return 96; }
+    // images alternatives : 0 basisu, 1 webp
+    if (not (Gltf.textureAltImage(doc, 1, 0) eq 1)) { return 97; }
+    if (not (Gltf.textureAltImage(doc, 1, 1) eq 2)) { return 98; }
+    if (not (Gltf.textureAltImage(doc, 0, 0) eq -1)) { return 99; }
+    // échantillonneur
+    if (not (Gltf.textureSampler(doc, 0) eq 0)) { return 100; }
+    if (not (Gltf.textureSampler(doc, 1) eq -1)) { return 101; }
+    if (not (Gltf.samplerValue(doc, 0, 0) eq 9729)) { return 102; }
+    if (not (Gltf.samplerValue(doc, 0, 1) eq 9987)) { return 103; }
+    if (not (Gltf.samplerValue(doc, 0, 2) eq 33071)) { return 104; }
+    if (not (Gltf.samplerValue(doc, 0, 3) eq 33648)) { return 105; }
+    // échelle de normale et force d'occlusion
+    if (Gltf.normalScale(doc, 0) < 0.79) { return 106; }
+    if (Gltf.normalScale(doc, 0) > 0.81) { return 107; }
+    if (Gltf.occlusionStrength(doc, 0) < 0.59) { return 108; }
+    if (Gltf.occlusionStrength(doc, 0) > 0.61) { return 109; }
+    // texture d'extension (clearcoat = emplacement 5) et son jeu de coordonnées
+    if (not (Gltf.extTexture(doc, 0, 5) eq 1)) { return 110; }
+    if (not (Gltf.extTexture(doc, 0, 6) eq -1)) { return 111; }
+    if (not (Gltf.extTexcoord(doc, 0, 5) eq 1)) { return 112; }
+    if (not (Gltf.hasExt(doc, 0, 2))) { return 113; }
+    if (Gltf.matParam(doc, 0, 2) < 0.39) { return 114; }
+    if (Gltf.matParam(doc, 0, 2) > 0.41) { return 115; }
+    // KHR_texture_transform sur la couleur de base : le jeu de coordonnées forcé l'emporte
+    if (not (Gltf.texcoordOf(doc, 0, Gltf.SLOT_BASE_COLOR) eq 1)) { return 116; }
+    if (not (Gltf.texTransform(doc, 0, 0, 5) eq 1.0)) { return 117; }
+    if (not (Gltf.texTransform(doc, 0, 0, 0) eq 0.5)) { return 118; }
+    if (not (Gltf.texTransform(doc, 0, 0, 1) eq 0.25)) { return 119; }
+    if (not (Gltf.texTransform(doc, 0, 0, 3) eq 2.0)) { return 120; }
+    if (not (Gltf.texTransform(doc, 0, 0, 4) eq 3.0)) { return 121; }
+    // sans transformation : identité et aucun jeu forcé
+    if (not (Gltf.texTransform(doc, 0, Gltf.SLOT_NORMAL, 3) eq 1.0)) { return 122; }
+    if (not (Gltf.texTransform(doc, 0, Gltf.SLOT_NORMAL, 5) eq -1.0)) { return 123; }
+    if (not (Gltf.texcoordOf(doc, 0, Gltf.SLOT_NORMAL) eq 0)) { return 124; }
+    Gltf.free(doc);
+    return 0;
+}
+
+gear run(): uint {
+    uint a: morph();
+    if (not (a eq 0)) { return a; }
+    uint b: modes();
+    if (not (b eq 0)) { return b; }
+    uint c: scenes();
+    if (not (c eq 0)) { return c; }
+    uint d: cameras();
+    if (not (d eq 0)) { return d; }
+    uint e: textures();
+    if (not (e eq 0)) { return e; }
+    uint f: lamp();
+    if (not (f eq 0)) { return f; }
+    return extras();
+}
+
+!train |> $ run();

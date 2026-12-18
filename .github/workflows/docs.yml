@@ -1,0 +1,82 @@
+name: docs
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Le compilateur est construit depuis ses sources : il n'est pas encore distribué autrement.
+      - uses: actions/checkout@v4
+        with:
+          repository: Rotomeca-Gear-Language/rgl
+          path: rgl-src
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Construire rgl
+        run: dotnet publish rgl-src/rgl.csproj -c Release -o "$RUNNER_TEMP/rgl"
+
+      # Zig lit les en-têtes C du paquet (Native.forge).
+      - name: Installer Zig
+        run: dotnet "$RUNNER_TEMP/rgl/rgl.dll" setup --no-path
+
+      # `rgl doc` veut un fichier .rgl et un rgl.json de projet ; ce dépôt est un paquet (que des .forge).
+      # On documente donc une copie, avec un point d'entrée jetable qui importe le paquet.
+      - name: Préparer un projet jetable
+        run: |
+          mkdir -p "$RUNNER_TEMP/docs-project"
+          rsync -a --exclude .git --exclude .github --exclude tests --exclude rgl.json --exclude out ./ "$RUNNER_TEMP/docs-project/"
+          printf 'import Gltf;\n\ngear run(): uint {\n    return 0;\n}\n\n!train |> $ run();\n' > "$RUNNER_TEMP/docs-project/docs.rgl"
+
+      - name: Vérifier les commentaires ///
+        working-directory: ${{ runner.temp }}/docs-project
+        run: dotnet "$RUNNER_TEMP/rgl/rgl.dll" doc check docs.rgl --strict
+
+      - name: Générer la documentation
+        working-directory: ${{ runner.temp }}/docs-project
+        run: dotnet "$RUNNER_TEMP/rgl/rgl.dll" doc build docs.rgl
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: documentation
+          path: ${{ runner.temp }}/docs-project/out/docs/
+          if-no-files-found: error
+
+      # Le site : la page statique du dépôt et les fichiers générés, côte à côte.
+      - name: Assembler le site
+        run: |
+          mkdir -p "$RUNNER_TEMP/site"
+          cp docs/index.html "$RUNNER_TEMP/site/"
+          cp "$RUNNER_TEMP/docs-project/out/docs/"api.* "$RUNNER_TEMP/site/"
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/site
+
+  # Seul ce job, et seulement après une fusion sur main, publie la page.
+  publish:
+    if: github.event_name == 'push'
+    needs: docs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

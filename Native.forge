@@ -1,0 +1,7 @@
+forge: native
+description: "Couche C entre RGL et cgltf + meshoptimizer : des poignées entières, sans pointeurs"
+
+header: "shim/gltf_shim.h"
+link: static
+include: ["vendor", "vendor/meshoptimizer/src"]
+sources: ["shim/gltf_shim.c", "vendor/meshoptimizer/src/*.cpp"]

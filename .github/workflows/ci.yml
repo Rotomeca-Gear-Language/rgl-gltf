@@ -1,0 +1,39 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Le compilateur est construit depuis ses sources : il n'est pas encore distribué autrement.
+      - uses: actions/checkout@v4
+        with:
+          repository: Rotomeca-Gear-Language/rgl
+          path: rgl-src
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Construire rgl
+        run: dotnet publish rgl-src/rgl.csproj -c Release -o "$RUNNER_TEMP/rgl"
+
+      # Zig compile la couche C du paquet (Native.forge).
+      - name: Installer Zig
+        run: dotnet "$RUNNER_TEMP/rgl/rgl.dll" setup --no-path
+
+      # Couche C (gcc/g++), puis paquet côté RGL ; les modèles Khronos sont téléchargés et vérifiés par empreinte.
+      - name: Essais
+        env:
+          RGL: dotnet ${{ runner.temp }}/rgl/rgl.dll
+        run: tests/run.sh

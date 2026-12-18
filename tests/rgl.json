@@ -1,0 +1,1 @@
+{ "name": "gltf-tests", "version": "1.0.0", "rgl": "0", "exclude": ["out"], "package-trust": {} }

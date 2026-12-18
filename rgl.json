@@ -1,0 +1,6 @@
+{
+    "name": "Gltf",
+    "version": "0.1.0",
+    "description": "glTF 2.0 pour RGL : chargement (cgltf), décompression et optimisation des maillages (meshoptimizer)",
+    "license": "MIT"
+}
